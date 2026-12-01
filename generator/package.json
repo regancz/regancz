@@ -1,0 +1,7 @@
+{
+  "name": "regancz-profile-cards",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.js", "generate": "node src/index.js" },
+  "engines": { "node": ">=20" }
+}
