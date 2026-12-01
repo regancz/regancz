@@ -1,0 +1,30 @@
+name: Generate stats cards
+on:
+  schedule:
+    - cron: '17 16 * * *'   # 每日 00:17 北京时间
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test generator/test/*.test.js
+      - run: node generator/src/index.js
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if changed
+        run: |
+          git config user.name "regancz"
+          git config user.email "33657086+regancz@users.noreply.github.com"
+          git add assets
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "chore: refresh stats cards"
+            git push
+          fi
