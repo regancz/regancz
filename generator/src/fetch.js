@@ -3,7 +3,8 @@
 import { extractStats, aggregateLanguages } from './data.js'
 
 // 与 .github/workflows/generate-cards.yml 的 commit message 保持一致
-const REFRESH_COMMIT_MESSAGE = 'chore: refresh stats cards'
+// （由 fetch.test.js 的一致性测试守卫）
+export const REFRESH_COMMIT_MESSAGE = 'chore: refresh stats cards'
 
 const GRAPHQL_QUERY = `
 query ($login: String!) {

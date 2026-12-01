@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchAccountData } from '../src/fetch.js'
+import { readFileSync } from 'node:fs'
+import { fetchAccountData, REFRESH_COMMIT_MESSAGE } from '../src/fetch.js'
 
 const graphResponse = { data: { user: {
   repositories: { nodes: [
@@ -85,6 +86,14 @@ test('fetchAccountData never returns negative commits on count race', async () =
 
 test('fetchAccountData rejects empty token', async () => {
   await assert.rejects(() => fetchAccountData('', 'regancz', fakeFetch()), /GITHUB_TOKEN/)
+})
+
+test('workflow commit message matches REFRESH_COMMIT_MESSAGE', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/generate-cards.yml', import.meta.url), 'utf8')
+  assert.ok(
+    yml.includes(`git commit -m "${REFRESH_COMMIT_MESSAGE}"`),
+    'generate-cards.yml commit message must equal REFRESH_COMMIT_MESSAGE, or refresh commits re-enter the stat and the no-empty-commit defense silently breaks',
+  )
 })
 
 test('fetchAccountData throws with HTTP status on !ok response', async () => {
