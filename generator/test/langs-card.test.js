@@ -43,3 +43,11 @@ test('renderLangsCard emits title and well-formed svg', () => {
   assert.ok(svg.endsWith('</svg>'))
   assert.ok(svg.includes('Top Languages'))
 })
+
+test('renderLangsCard keeps fixed 230 height for any row count', () => {
+  for (const n of [0, 1, 3, 6]) {
+    const svg = renderLangsCard(langs8.slice(0, n))
+    assert.ok(svg.includes('height="230"'), `height attr for ${n} rows`)
+    assert.ok(svg.includes('viewBox="0 0 350 230"'), `viewBox for ${n} rows`)
+  }
+})

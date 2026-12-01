@@ -12,6 +12,13 @@ test('renderStatsCard emits a well-formed svg with dracula background', () => {
   assert.ok(svg.includes('#282a36'))
 })
 
+test('renderStatsCard uses 450x230 geometry to match langs card height', () => {
+  const svg = renderStatsCard(stats)
+  assert.ok(svg.includes('width="450"'))
+  assert.ok(svg.includes('height="230"'))
+  assert.ok(svg.includes('viewBox="0 0 450 230"'))
+})
+
 test('renderStatsCard shows title and formatted stat values', () => {
   const svg = renderStatsCard(stats)
   assert.ok(svg.includes(`regancz's GitHub Stats`))
