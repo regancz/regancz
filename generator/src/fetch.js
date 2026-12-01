@@ -1,11 +1,14 @@
-// GitHub API 网络层：一次 GraphQL + 一次 commit search，组合纯函数产出卡片数据
+// GitHub API 网络层：一次 GraphQL（公开仓库）+ 三次 search（钉死 is:public），组合纯函数产出卡片数据
 
 import { extractStats, aggregateLanguages } from './data.js'
+
+// 与 .github/workflows/generate-cards.yml 的 commit message 保持一致
+const REFRESH_COMMIT_MESSAGE = 'chore: refresh stats cards'
 
 const GRAPHQL_QUERY = `
 query ($login: String!) {
   user(login: $login) {
-    repositories(first: 100, ownerAffiliations: OWNER, isFork: false) {
+    repositories(first: 100, ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC) {
       nodes {
         stargazerCount
         languages(first: 20, orderBy: { field: SIZE, direction: DESC }) {
@@ -13,8 +16,6 @@ query ($login: String!) {
         }
       }
     }
-    pullRequests { totalCount }
-    issues { totalCount }
   }
 }
 `
@@ -42,13 +43,30 @@ export async function fetchAccountData(token, login, fetchImpl = globalThis.fetc
   const graphJson = await graphRes.json()
   if (graphJson.errors) throw new Error(`GraphQL query failed: ${graphJson.errors[0]?.message}`)
 
-  const searchRes = await check(await fetchImpl(`https://api.github.com/search/commits?q=author:${login}`, {
-    headers: { ...auth, Accept: 'application/vnd.github+json' },
-  }), 'commit search')
-  const searchJson = await searchRes.json()
+  // search 查询统一钉死 is:public：token 可见性不同（PAT 见私有、GITHUB_TOKEN 不见）也不会漂移
+  const searchTotal = async (endpoint, q, what) => {
+    const res = await check(await fetchImpl(
+      `https://api.github.com/search/${endpoint}?q=${encodeURIComponent(`author:${login} is:public ${q}`)}`,
+      { headers: { ...auth, Accept: 'application/vnd.github+json' } },
+    ), what)
+    return (await res.json()).total_count
+  }
+
+  // 刷新提交（workflow 自动提交、作者同为 login）会推高 commit 计数导致每次运行
+  // 数据必变、空提交防线失效，故按提交信息短语把它从卡片数字中减去（仍计入贡献图）。
+  const [totalCommits, refreshCommits] = await Promise.all([
+    searchTotal('commits', '', 'commit search'),
+    searchTotal('commits', `"${REFRESH_COMMIT_MESSAGE}"`, 'refresh commit search'),
+  ])
+
+  const totals = {
+    commits: Math.max(0, totalCommits - refreshCommits),
+    prs: await searchTotal('issues', 'is:pr', 'PR search'),
+    issues: await searchTotal('issues', 'is:issue', 'issue search'),
+  }
 
   return {
-    stats: extractStats(login, graphJson.data, searchJson.total_count),
+    stats: extractStats(login, graphJson.data.user.repositories.nodes, totals),
     langs: aggregateLanguages(graphJson.data.user.repositories.nodes),
   }
 }

@@ -27,9 +27,10 @@ const graphData = {
 }
 
 test('extractStats sums stars and plucks totals', () => {
-  assert.deepEqual(extractStats('regancz', graphData, 42), {
-    login: 'regancz', totalStars: 15, totalCommits: 42, totalPRs: 7, totalIssues: 3,
-  })
+  assert.deepEqual(
+    extractStats('regancz', graphData.user.repositories.nodes, { commits: 42, prs: 7, issues: 3 }),
+    { login: 'regancz', totalStars: 15, totalCommits: 42, totalPRs: 7, totalIssues: 3 },
+  )
 })
 
 test('aggregateLanguages merges bytes and sorts by bytes desc', () => {

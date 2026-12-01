@@ -6,21 +6,21 @@
  */
 
 /**
- * 从 GraphQL user 数据 + commit search 总数提取统计卡片数据。
+ * 从公开仓库节点 + search 总数提取统计卡片数据。
+ * 计数一律来自钉死 `is:public` 的 search 查询，保证跨 token 可见性一致。
  * @param {string} login
- * @param {object} graphData GraphQL `user(login:$login){...}` 响应（含 repositories/pullRequests/issues）
- * @param {number} commitTotal commit search 的 total_count
+ * @param {object[]} repoNodes GraphQL repositories.nodes 数组（privacy: PUBLIC）
+ * @param {{ commits: number, prs: number, issues: number }} totals search 查询的 total_count
  * @returns {Stats}
  */
-export function extractStats(login, graphData, commitTotal) {
-  const user = graphData.user
-  const totalStars = user.repositories.nodes.reduce((sum, r) => sum + r.stargazerCount, 0)
+export function extractStats(login, repoNodes, totals) {
+  const totalStars = repoNodes.reduce((sum, r) => sum + r.stargazerCount, 0)
   return {
     login,
     totalStars,
-    totalCommits: commitTotal,
-    totalPRs: user.pullRequests.totalCount,
-    totalIssues: user.issues.totalCount,
+    totalCommits: totals.commits,
+    totalPRs: totals.prs,
+    totalIssues: totals.issues,
   }
 }
 
