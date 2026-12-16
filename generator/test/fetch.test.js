@@ -98,5 +98,64 @@ test('workflow commit message matches REFRESH_COMMIT_MESSAGE', () => {
 
 test('fetchAccountData throws with HTTP status on !ok response', async () => {
   const bad = async () => ({ ok: false, status: 500, statusText: 'ISE', json: async () => ({}) })
-  await assert.rejects(() => fetchAccountData('tok', 'regancz', bad), /500/)
+  const noSleep = () => Promise.resolve()
+  await assert.rejects(() => fetchAccountData('tok', 'regancz', bad, noSleep), /500/)
+})
+
+test('search secondary rate limit 403 is retried and recovers', async () => {
+  let searchCalls = 0
+  const impl = async (url) => {
+    const decoded = decodeURIComponent(url)
+    if (url.includes('/search/')) {
+      searchCalls++
+      if (searchCalls === 1) {
+        return {
+          ok: false, status: 403,
+          text: async () => JSON.stringify({ message: 'You have exceeded a secondary rate limit' }),
+          headers: { get: () => '5' },
+        }
+      }
+    }
+    let body
+    if (url.includes('/graphql')) body = graphResponse
+    else if (url.includes('/search/commits')) {
+      body = decoded.includes('chore: refresh stats cards') ? { total_count: 2 } : { total_count: 42 }
+    } else if (decoded.includes('is:pr')) body = { total_count: 7 }
+    else body = { total_count: 3 }
+    return { ok: true, status: 200, json: async () => body }
+  }
+  const slept = []
+  const out = await fetchAccountData('tok', 'regancz', impl, (ms) => { slept.push(ms); return Promise.resolve() })
+  assert.equal(out.stats.totalIssues, 3)
+  assert.equal(searchCalls, 5) // 第一次 403 + 重试成功 + 其余三次
+  assert.deepEqual(slept, [5000]) // 优先尊重 Retry-After 头
+})
+
+test('!ok failure message includes upstream body for diagnosis', async () => {
+  const bad = async () => ({
+    ok: false, status: 403,
+    text: async () => JSON.stringify({ message: 'You have exceeded a secondary rate limit' }),
+    json: async () => ({}),
+  })
+  const noSleep = () => Promise.resolve()
+  await assert.rejects(
+    () => fetchAccountData('tok', 'regancz', bad, noSleep),
+    /HTTP 403.*secondary rate limit/s,
+  )
+})
+
+test('searches run serially to avoid secondary rate limit bursts', async () => {
+  let inFlight = 0
+  let maxInFlight = 0
+  const impl = async (url, opts) => {
+    if (url.includes('/search/')) {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise((r) => setTimeout(r, 5))
+      inFlight--
+    }
+    return fakeFetch()(url, opts)
+  }
+  await fetchAccountData('tok', 'regancz', impl)
+  assert.equal(maxInFlight, 1)
 })
